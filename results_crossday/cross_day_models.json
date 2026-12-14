@@ -1,0 +1,142 @@
+{
+  "trained_on": "indy_20160407_02.mat",
+  "recal_minutes": 2.0,
+  "lstm_seeds": [
+    0,
+    1,
+    2
+  ],
+  "n_channels_used": 90,
+  "settings": {
+    "kalman": {
+      "lag_bins": 1,
+      "exp_alpha": 0.7,
+      "input": "raw counts"
+    },
+    "wiener": {
+      "history_bins": 10,
+      "ridge": 10000.0,
+      "input": "sqrt counts"
+    },
+    "lstm": {
+      "hidden": 128,
+      "seq_len_bins": 10,
+      "input": "sqrt counts"
+    }
+  },
+  "rows": [
+    {
+      "session": "indy_20160407_02.mat",
+      "days_after_training": 0,
+      "note": "day-0 test split",
+      "kalman_fixed": 0.4747551096998543,
+      "kalman_recentered": 0.4747551096998543,
+      "kalman_recalibrated": 0.4747551096998543,
+      "wiener_fixed": 0.48358336224666093,
+      "wiener_recentered": 0.48358336224666093,
+      "wiener_recalibrated": 0.48358336224666093,
+      "lstm_fixed": 0.6896904630302307,
+      "lstm_recentered": 0.6896904630302307,
+      "lstm_recalibrated": 0.6896904630302307,
+      "lstm_fixed_sd": 0.006517238700688967,
+      "lstm_recentered_sd": 0.006517238700688967,
+      "lstm_recalibrated_sd": 0.006517238700688967
+    },
+    {
+      "session": "indy_20160411_01.mat",
+      "days_after_training": 4,
+      "kalman_fixed": 0.244333474105017,
+      "kalman_recentered": 0.4670341407477267,
+      "kalman_recalibrated": 0.5437797052683346,
+      "wiener_fixed": 0.36204715062583764,
+      "wiener_recentered": 0.4478673570606733,
+      "wiener_recalibrated": 0.4251409661912179,
+      "lstm_fixed": 0.47518237556434356,
+      "lstm_fixed_sd": 0.06846136654606504,
+      "lstm_recentered": 0.5780496131221398,
+      "lstm_recentered_sd": 0.006833403310665562,
+      "lstm_recalibrated": 0.6963453580256586,
+      "lstm_recalibrated_sd": 0.006744776348259716
+    },
+    {
+      "session": "indy_20160419_01.mat",
+      "days_after_training": 12,
+      "kalman_fixed": 0.32625476723748653,
+      "kalman_recentered": 0.33882313815774917,
+      "kalman_recalibrated": 0.40321291649256635,
+      "wiener_fixed": 0.31896403362873527,
+      "wiener_recentered": 0.3495190932672238,
+      "wiener_recalibrated": 0.3734898731678451,
+      "lstm_fixed": 0.4775131032937483,
+      "lstm_fixed_sd": 0.02418813408180036,
+      "lstm_recentered": 0.5521944883510629,
+      "lstm_recentered_sd": 0.009817033896196226,
+      "lstm_recalibrated": 0.6745005177070751,
+      "lstm_recalibrated_sd": 0.004757907732249313
+    },
+    {
+      "session": "indy_20160624_03.mat",
+      "days_after_training": 78,
+      "kalman_fixed": 0.27589282013646355,
+      "kalman_recentered": 0.3221591475536115,
+      "kalman_recalibrated": 0.4924680981513693,
+      "wiener_fixed": 0.2258569150126818,
+      "wiener_recentered": 0.2762548501777348,
+      "wiener_recalibrated": 0.4245501272414392,
+      "lstm_fixed": 0.19392517491712166,
+      "lstm_fixed_sd": 0.021578890370437136,
+      "lstm_recentered": 0.3160289908508646,
+      "lstm_recentered_sd": 0.015451722492778538,
+      "lstm_recalibrated": 0.5906763589046823,
+      "lstm_recalibrated_sd": 0.012815085808681423
+    },
+    {
+      "session": "indy_20160927_04.mat",
+      "days_after_training": 173,
+      "kalman_fixed": 0.1246473522515969,
+      "kalman_recentered": 0.16557483541457796,
+      "kalman_recalibrated": 0.4095232573329459,
+      "wiener_fixed": 0.046820092458827456,
+      "wiener_recentered": 0.1288455749151558,
+      "wiener_recalibrated": 0.3963441582450341,
+      "lstm_fixed": 0.09813301635047368,
+      "lstm_fixed_sd": 0.012605570962666998,
+      "lstm_recentered": 0.17551792690323129,
+      "lstm_recentered_sd": 0.017975586727320123,
+      "lstm_recalibrated": 0.6600250949704428,
+      "lstm_recalibrated_sd": 0.01464344182413219
+    },
+    {
+      "session": "indy_20161207_02.mat",
+      "days_after_training": 244,
+      "kalman_fixed": 0.1206341150822382,
+      "kalman_recentered": 0.12016579398250743,
+      "kalman_recalibrated": 0.34510459237763974,
+      "wiener_fixed": 0.10636238824960431,
+      "wiener_recentered": 0.11561815477346998,
+      "wiener_recalibrated": 0.3766130452335843,
+      "lstm_fixed": 0.02008169181463269,
+      "lstm_fixed_sd": 0.005996573166025217,
+      "lstm_recentered": 0.0832903952413076,
+      "lstm_recentered_sd": 0.014676114795191085,
+      "lstm_recalibrated": 0.6225691435770606,
+      "lstm_recalibrated_sd": 0.021255332221118674
+    },
+    {
+      "session": "indy_20170131_02.mat",
+      "days_after_training": 299,
+      "kalman_fixed": 0.05710106977041762,
+      "kalman_recentered": 0.14429368382594854,
+      "kalman_recalibrated": 0.3752854811504949,
+      "wiener_fixed": 0.10504093977904022,
+      "wiener_recentered": 0.1180282551516294,
+      "wiener_recalibrated": 0.38285807998675286,
+      "lstm_fixed": 0.02071396383607464,
+      "lstm_fixed_sd": 0.010111445645642968,
+      "lstm_recentered": 0.11700120230555476,
+      "lstm_recentered_sd": 0.003606679960939521,
+      "lstm_recalibrated": 0.5182013051828069,
+      "lstm_recalibrated_sd": 0.007107320955730848
+    }
+  ]
+}
