@@ -103,8 +103,8 @@ and everything after it is scored, for every method.
 
 **Everything in one notebook.** `kalman_bci.ipynb` runs the single-session analysis, the Kalman
 cross-day analysis and the three-model cross-day comparison in order, with a section per step.
-It imports from `src/`, downloads any missing session file from Zenodo into `data/`, and writes the
-same files to `results/` and `results_crossday/` as the scripts below. Set `RUN_LSTM = False` in the
+It is self-contained (it does not need `src/` or the scripts), downloads any missing session file from
+Zenodo into `data/`, and writes the same files to `results/` and `results_crossday/` as the scripts below. Set `RUN_LSTM = False` in the
 setup cell to skip the LSTM parts (no PyTorch needed).
 
 ```bash
