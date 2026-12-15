@@ -159,6 +159,13 @@ The innovations were not white (Fig.~\ref{fig:diag}). All 90 channels rejected w
 \label{fig:diag}
 \end{figure*}
 
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.85\textwidth]{fig8_cross_day_models.png}
+\caption{Velocity $R^2$ on later days for all three decoders. Left: fixed day-0 decoders. Right: after recalibration on 2~min of new data. The LSTM band shows $\pm 1$ standard deviation over three seeds.}
+\label{fig:crossmodels}
+\end{figure*}
+
 \subsection{Stability Across Days}
 Table~\ref{tab:crossday} and Fig.~\ref{fig:crossday} show the Kalman filter across days. The fixed decoder lost about half its accuracy within days and was near zero after 6--10 months. Re-centering the baselines without movement data recovered the day-4 drop ($0.24\rightarrow0.47$) but helped little after months. Refitting $H$ and $Q$ on 2~minutes restored $R^2$ to 0.35--0.54 at every interval. With 1~minute, $R^2$ was 0.31--0.52, so most of the benefit comes from the first minute.
 
@@ -188,14 +195,7 @@ Days & Fixed & Re-centered & Recalibrated (2 min) \\
 \label{fig:crossday}
 \end{figure}
 
-Fig.~\ref{fig:crossmodels} repeats the comparison for all three decoders. Without recalibration, the LSTM's day-0 advantage disappeared by day 78. At 244 and 299 days its $R^2$ was 0.02, below both linear decoders. After fine-tuning on 2~minutes, however, it recovered to 0.52--0.70, compared with 0.35--0.54 for the Kalman filter and 0.37--0.43 for the Wiener filter. The LSTM seeds agreed closely (standard deviation $\leq 0.02$, except 0.07 for the fixed decoder at day~4).
-
-\begin{figure*}[!t]
-\centering
-\includegraphics[width=0.85\textwidth]{fig8_cross_day_models.png}
-\caption{Velocity $R^2$ on later days for all three decoders. Left: fixed day-0 decoders. Right: after recalibration on 2~min of new data. The LSTM band shows $\pm 1$ standard deviation over three seeds.}
-\label{fig:crossmodels}
-\end{figure*}
+Fig.~\ref{fig:crossmodels} extends the comparison to all three decoders. Without recalibration, the LSTM's day-0 advantage disappeared by day 78. At 244 and 299 days its $R^2$ was 0.02, below both linear decoders. After fine-tuning on 2~minutes, however, it recovered to 0.52--0.70, compared with 0.35--0.54 for the Kalman filter and 0.37--0.43 for the Wiener filter. The LSTM seeds agreed closely (standard deviation $\leq 0.02$, except 0.07 for the fixed decoder at day~4).
 
 \section{Discussion}
 The Kalman filter performed about as well as a Wiener filter with 500~ms of history. That fits the model: the filter's prior on smooth movement plays a role similar to the Wiener filter's history window. Both are linear, and both fall well short of the LSTM. The diagnostics point to the reasons. The Gaussian, white-noise observation model does not describe skewed, autocorrelated spike counts, and a linear tuning model cannot capture how strongly neurons respond during fast movements. The near-total failure with a diagonal $Q$ shows that correlated noise across channels carries real information. Modeling it is essential, as Wu \emph{et al.}\ also found~\cite{wu2006}. One result differs from~\cite{wu2006}: raw counts beat square-root counts on these data.
