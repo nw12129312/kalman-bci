@@ -101,6 +101,19 @@ and everything after it is scored, for every method.
 
 ## How to run
 
+**Everything in one notebook.** `kalman_bci.ipynb` runs the single-session analysis, the Kalman
+cross-day analysis and the three-model cross-day comparison in order, with a section per step.
+It imports from `src/`, downloads any missing session file from Zenodo into `data/`, and writes the
+same files to `results/` and `results_crossday/` as the scripts below. Set `RUN_LSTM = False` in the
+setup cell to skip the LSTM parts (no PyTorch needed).
+
+```bash
+pip install -r requirements.txt jupyter
+jupyter lab kalman_bci.ipynb
+```
+
+**Or run the scripts separately:**
+
 ```bash
 pip install -r requirements.txt
 python tests/test_kalman.py                                  # known-answer checks
@@ -125,6 +138,7 @@ and writes `cross_day_models.json`, `cross_day_models.md` and `fig8_cross_day_mo
 
 | Path | What it does |
 |---|---|
+| `kalman_bci.ipynb` | The whole project in one notebook (Parts 1–3 below, same results) |
 | `src/data.py` | Loads MATLAB v7.3 files; 50 ms binning, channel filtering, causal smoothing, lag |
 | `src/kalman.py` | Kalman decoder: least-squares fit, predict/update, steady-state version |
 | `src/baselines.py` | Wiener filter, LSTM (PyTorch), metrics (R², RMSE, correlation) |
