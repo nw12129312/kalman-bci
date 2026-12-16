@@ -1,14 +1,7 @@
 #!/usr/bin/env python3
-"""DSCC 275 final project: decoding hand velocity from motor cortex with a Kalman filter.
+"""Single-session analysis: Kalman vs Wiener vs LSTM.
 
 Usage:  python run_experiments.py data/indy_20160407_02.mat [--out results] [--no-lstm]
-
-Spike counts in 50 ms bins, split in time order: 70% train, 10% validation, 20% test.
-  1. Describe the data
-  2. Tune the Kalman filter on the validation set
-  3. Compare Kalman, Wiener filter and LSTM on the test set
-  4. Check the Kalman filter's assumptions
-  5. Save figures and results
 """
 import argparse
 import json
@@ -27,7 +20,7 @@ from baselines import LSTMDecoder, WienerFilter, history_matrix, metrics  # noqa
 from data import bin_session, chronological_split, load_session, make_features  # noqa: E402
 from kalman import KalmanDecoder, make_state  # noqa: E402
 
-BIN = 0.05  # seconds
+BIN = 0.05
 
 
 fmt = lambda m: f"R2={m['R2_mean']:.3f}  CC={m['CC_mean']:.3f}"
@@ -47,7 +40,7 @@ class PCAProj:
 
 
 def run_kalman(Y, X, lag, fit_idx, eval_idx, diag_Q=False, pca_k=None, innov=False, steady=False):
-    """Train a Kalman filter (neural data shifted by lag) and score it on eval_idx."""
+    """Fit and score a Kalman filter."""
     fit_idx = fit_idx[fit_idx >= lag]
     Yf, Ye = Y[fit_idx - lag], Y[eval_idx - lag]
     if pca_k:
@@ -75,7 +68,7 @@ def main():
     args = ap.parse_args()
     os.makedirs(args.out, exist_ok=True)
 
-    # ---- Load data, bin it, and drop channels firing below 0.5 Hz ----
+    # Data
     sess = load_session(args.session)
     b = bin_session(sess, BIN)
     tr, va, te = chronological_split(len(b.counts))
@@ -89,11 +82,10 @@ def main():
         "n_reaches_target_changes": int(np.any(np.diff(sess["target_pos"], axis=0) != 0, axis=1).sum()),
         "split_bins": {"train": len(tr), "val": len(va), "test": len(te)}, **b.notes}}
 
-    # ---- 1. Describe the data ----
+    # 1. Descriptive analysis
     rates = counts[tr].mean(0) / BIN
     acf_v = {d: acf(V[tr, i], nlags=40) for i, d in enumerate("xy")}
     pacf_v = {d: pacf(V[tr, i], nlags=20) for i, d in enumerate("xy")}
-    # correlation between firing and speed at different lags (k > 0: neurons fire first)
     Z = np.sqrt(counts[tr])
     Z = (Z - Z.mean(0)) / (Z.std(0) + 1e-9)
     s = (speed[tr] - speed[tr].mean()) / speed[tr].std()
@@ -108,11 +100,11 @@ def main():
         "adf_pvalue_px": float(adfuller(b.pos[tr, 0], maxlag=20)[1]),
         "neural_lead_ms_peak_xcorr": float(lags_xc[np.argmax(xc)] * BIN * 1000)}
 
-    # ---- 2. Tune the Kalman filter: try each setting on the validation set, keep the best ----
+    # 2. Tune Kalman on validation
     sel, log = {"transform": "sqrt", "lag": 0, "smooth": ("none", 3, 0.5)}, []
 
     def val(step, setting, **kw):
-        """Validation R² of the Kalman filter with the chosen settings, changed by kw."""
+        """Validation R²."""
         c = {**sel, "diag_Q": False, "pca_k": None, **kw}
         m, *_ = run_kalman(make_features(counts, c["transform"], c["smooth"]), X, c["lag"], tr, va,
                            diag_Q=c["diag_Q"], pca_k=c["pca_k"])
@@ -138,7 +130,7 @@ def main():
     R["validation_log"] = log
     print("selected:", R["selected"])
 
-    # ---- 3. Compare all models on the same test data ----
+    # 3. Test comparison
     Ysel = make_features(counts, sel["transform"], sel["smooth"])
     Yraw, Ysq = make_features(counts, "raw"), make_features(counts, "sqrt")
     tuned = dict(diag_Q=sel["diag_Q"], pca_k=sel["pca_k"])
@@ -151,19 +143,19 @@ def main():
     diag = run_kalman(Ysel, X, sel["lag"], tr, te, innov=True, **tuned)[3]
     test["Kalman (tuned, steady-state gain)"] = run_kalman(Ysel, X, sel["lag"], tr, te, steady=True, **tuned)[0]
 
-    # Wiener filter: pick history length and ridge penalty on validation
+    # Wiener
     cfgs = [(h, lam) for h in [1, 3, 5, 10] for lam in [1, 10, 100, 1e3, 1e4, 1e5, 1e6]]
     val_r2 = [metrics(V[va], WienerFilter(h, lam).fit(Ysq, V, tr).predict(Ysq, va))["R2_mean"] for h, lam in cfgs]
     wf = WienerFilter(*cfgs[int(np.argmax(val_r2))]).fit(Ysq, V, tr)
     preds["wiener"] = wf.predict(Ysq, te)
     Zte = np.hstack([(history_matrix(Ysq, wf.n_hist)[te] - wf.mu) / wf.sd, np.ones((len(te), 1))])
     t0 = time.perf_counter()
-    for i in range(300):  # time one prediction at a time
+    for i in range(300):
         Zte[i] @ wf.B
     test["Wiener filter"] = {**metrics(V[te], preds["wiener"]), "ms_per_bin": (time.perf_counter() - t0) / 300 * 1e3}
     R["wiener_selected"] = {"n_hist_bins": wf.n_hist, "ridge": wf.ridge, "val_R2": float(max(val_r2))}
 
-    # LSTM: pick hidden size (64 or 128) on validation
+    # LSTM
     if not args.no_lstm:
         import torch
         torch.set_num_threads(max(1, os.cpu_count() or 1))
@@ -174,7 +166,7 @@ def main():
         Wte = torch.tensor(lm._windows((Ysq - lm.mu) / lm.sd, te[:300]), dtype=torch.float32)
         with torch.no_grad():
             t0 = time.perf_counter()
-            for i in range(300):  # time one prediction at a time
+            for i in range(300):
                 lm.net(Wte[i:i + 1])
         test["LSTM"] = {**metrics(V[te], preds["lstm"]), "ms_per_bin": (time.perf_counter() - t0) / 300 * 1e3}
         R["lstm_selected"] = {"hidden": lm.hidden, "seq_len_bins": lm.seq_len, "epochs": lm.epochs_run,
@@ -183,13 +175,12 @@ def main():
     for k, v in test.items():
         print(f"  {k:<38} {fmt(v)}  {v['ms_per_bin']:.3f} ms/bin")
 
-    # ---- 4. Check assumptions: prediction errors should be uncorrelated and Gaussian ----
+    # 4. Diagnostics
     lb = lambda x: acorr_ljungbox(x, lags=[10])["lb_pvalue"].iloc[0]
     lag1 = lambda x: np.corrcoef(x[1:], x[:-1])[0, 1]
     z = diag["innov"] / np.sqrt(diag["sdiag"])
     lb_p = np.array([lb(c) for c in z.T])
     err = X[te, 2:4] - preds["kalman"]
-    # repeat without smoothing, since smoothing itself adds correlation
     d0 = run_kalman(Yraw, X, sel["lag"], tr, te, innov=True)[3]
     z0 = d0["innov"] / np.sqrt(d0["sdiag"])
     R["diagnostics"] = {
@@ -204,7 +195,7 @@ def main():
         "unsmoothed_innovations_ljungbox_frac_p_below_0.05": float(np.mean([lb(c) < 0.05 for c in z0.T]))}
     print("diagnostics:", R["diagnostics"])
 
-    # how well each channel alone follows velocity
+    # Single-channel tuning
     L = sel["lag"]
     Ytr = Ysel[tr[tr >= L] - L]
     Vtr = np.hstack([np.ones((len(Ytr), 1)), V[tr[tr >= L]]])
@@ -214,7 +205,7 @@ def main():
     R["descriptive"]["velocity_tuning_R2_median"] = float(np.median(tune_r2))
     R["descriptive"]["velocity_tuning_R2_max"] = float(np.max(tune_r2))
 
-    # ---- 5. Save results ----
+    # 5. Save
     with open(os.path.join(args.out, "results.json"), "w") as f:
         json.dump(R, f, indent=2, default=lambda o: o.tolist() if hasattr(o, "tolist") else str(o))
     np.savez_compressed(os.path.join(args.out, "test_predictions.npz"), t=b.bin_centers[te], true_vel=V[te], **preds)

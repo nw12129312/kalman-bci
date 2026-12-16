@@ -1,4 +1,4 @@
-"""Figures 1-6 and summary.md for run_experiments.py."""
+"""Figures 1-6 and summary."""
 import os
 
 import matplotlib
@@ -10,7 +10,6 @@ from matplotlib.patches import Patch
 from scipy import stats
 from statsmodels.tsa.stattools import acf
 
-# one color per model, used in every figure
 INK, INK2, GRID = "#1f1f1e", "#6b6a64", "#e4e3de"
 TRUTH = "#3d3d3a"
 COLORS = {
@@ -45,7 +44,7 @@ def make_all(out, b, te, preds, lag_grid, lag_r2, sel, log, test, acf_v, pacf_v,
     t = b.bin_centers[te] - b.bin_centers[te[0]]
     truth = b.vel[te]
 
-    # ---- Fig 1: decoded vs true velocity (20 s of test data) ----
+    # Fig 1
     w0 = int(60 / b.bin_size)
     w = slice(w0, w0 + int(20 / b.bin_size))
     fig, axes = plt.subplots(2, 1, figsize=(7.2, 4.2), sharex=True)
@@ -62,7 +61,7 @@ def make_all(out, b, te, preds, lag_grid, lag_r2, sel, log, test, acf_v, pacf_v,
     fig.suptitle("Decoded vs. true cursor velocity, 20 s of held-out test data", y=1.06, fontweight="bold")
     _save(fig, out, "fig1_decoded_traces.png")
 
-    # ---- Fig 2: lag sweep ----
+    # Fig 2
     fig, ax = plt.subplots(figsize=(4.6, 3))
     ms = np.array(lag_grid) * 50
     ax.plot(ms, lag_r2, color=COLORS["kalman"], marker="o", ms=5)
@@ -76,7 +75,7 @@ def make_all(out, b, te, preds, lag_grid, lag_r2, sel, log, test, acf_v, pacf_v,
     ax.set_title("Kalman filter: effect of neural lag")
     _save(fig, out, "fig2_lag_sweep.png")
 
-    # ---- Fig 3: model comparison on test ----
+    # Fig 3
     names = list(test.keys())
     r2 = [test[n]["R2_mean"] for n in names]
     msb = [test[n]["ms_per_bin"] for n in names]
@@ -101,7 +100,7 @@ def make_all(out, b, te, preds, lag_grid, lag_r2, sel, log, test, acf_v, pacf_v,
         a.grid(axis="y", visible=False)
     _save(fig, out, "fig3_model_comparison.png")
 
-    # ---- Fig 4: diagnostics ----
+    # Fig 4
     fig, axes = plt.subplots(1, 3, figsize=(9.2, 2.8))
     ac = acf(err[:, 0], nlags=30)
     ci = 1.96 / np.sqrt(len(err))
@@ -131,7 +130,7 @@ def make_all(out, b, te, preds, lag_grid, lag_r2, sel, log, test, acf_v, pacf_v,
     fig.tight_layout()
     _save(fig, out, "fig4_diagnostics.png")
 
-    # ---- Fig 5: descriptive ----
+    # Fig 5
     fig, axes = plt.subplots(1, 4, figsize=(11, 2.7))
     lags = np.arange(len(acf_v["x"])) * 50
     axes[0].plot(lags, acf_v["x"], color=TRUTH, label="vx")
@@ -154,7 +153,7 @@ def make_all(out, b, te, preds, lag_grid, lag_r2, sel, log, test, acf_v, pacf_v,
     fig.tight_layout()
     _save(fig, out, "fig5_descriptive.png")
 
-    # ---- Fig 6: validation ablations ----
+    # Fig 6
     steps = [r for r in log if r["step"] != "lag"]
     chosen = {
         "transform": sel["transform"], "smoothing": sel["smooth_label"],
@@ -170,7 +169,7 @@ def make_all(out, b, te, preds, lag_grid, lag_r2, sel, log, test, acf_v, pacf_v,
     for y_, v in zip(yy, vals):
         if v >= 0:
             ax.text(v + 0.006, y_, f"{v:.3f}", va="center", fontsize=7.5)
-        else:  # label negative R² values
+        else:
             ax.text(0.006, y_, f"{v:.3f}  (below zero: worse than predicting the mean)", va="center",
                     fontsize=7.5, color=INK)
     ax.set_yticks(yy, labels, fontsize=8)

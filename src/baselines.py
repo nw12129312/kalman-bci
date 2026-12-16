@@ -1,16 +1,16 @@
-"""Comparison decoders (Wiener filter and LSTM, as in Glaser et al., 2020) and accuracy metrics."""
+"""Wiener filter, LSTM, metrics."""
 import copy
 
 import numpy as np
 
 try:
-    import torch  # only needed for the LSTM
+    import torch
 except ImportError:
     torch = None
 
 
 def history_matrix(Y, n_hist):
-    """Stack each bin with the n_hist - 1 bins before it."""
+    """Lagged copies of Y."""
     T, N = Y.shape
     out = np.zeros((T, N * n_hist))
     for k in range(n_hist):
@@ -19,7 +19,7 @@ def history_matrix(Y, n_hist):
 
 
 class WienerFilter:
-    """Linear regression (with a ridge penalty) from recent activity to velocity."""
+    """Ridge regression on recent bins."""
 
     def __init__(self, n_hist=5, ridge=1.0):
         self.n_hist, self.ridge = n_hist, ridge
@@ -39,7 +39,7 @@ class WienerFilter:
 
 
 class LSTMDecoder:
-    """LSTM network that predicts velocity from the last seq_len bins (needs PyTorch)."""
+    """LSTM on recent bins."""
 
     def __init__(self, seq_len=10, hidden=64, dropout=0.25, lr=2e-3, max_epochs=40, patience=5, batch_size=128, seed=0):
         self.seq_len, self.hidden, self.dropout, self.lr = seq_len, hidden, dropout, lr
@@ -47,10 +47,10 @@ class LSTMDecoder:
 
     def _windows(self, Y, idx):
         pad = np.vstack([np.zeros((self.seq_len - 1, Y.shape[1])), Y])
-        return pad[np.asarray(idx)[:, None] + np.arange(self.seq_len)[None, :]]  # windows ending at each bin
+        return pad[np.asarray(idx)[:, None] + np.arange(self.seq_len)[None, :]]
 
     def _train(self, net, Xtr, ytr, Xva, yva, lr, max_epochs, best=np.inf):
-        """Train until validation loss stops improving; keep the best weights."""
+        """Train with early stopping."""
         opt, lossf = torch.optim.Adam(net.parameters(), lr=lr), torch.nn.MSELoss()
         best_state, bad, epoch = copy.deepcopy(net.state_dict()), 0, 0
         for epoch in range(max_epochs):
@@ -99,7 +99,7 @@ class LSTMDecoder:
         return self
 
     def finetune(self, Y, V, cal, lr=1e-3, max_epochs=30, seed=0):
-        """Copy of this decoder, retrained briefly on new-day data cal."""
+        """Fine-tuned copy."""
         torch.manual_seed(seed)
         m = copy.copy(self)
         m.net = copy.deepcopy(self.net).eval()
@@ -117,7 +117,7 @@ class LSTMDecoder:
 
 
 def metrics(y, yhat):
-    """R², RMSE and correlation for x and y velocity, plus their averages."""
+    """R², RMSE, correlation."""
     r = 1 - ((y - yhat) ** 2).sum(0) / ((y - y.mean(0)) ** 2).sum(0)
     rmse = np.sqrt(((y - yhat) ** 2).mean(0))
     cc = [np.corrcoef(y[:, d], yhat[:, d])[0, 1] for d in range(y.shape[1])]

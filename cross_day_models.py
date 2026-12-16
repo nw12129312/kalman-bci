@@ -1,13 +1,5 @@
 #!/usr/bin/env python3
-"""How well do the Kalman filter, Wiener filter and LSTM hold up on later days?
-
-Each decoder is trained on day 0 and tested on every later session in three ways:
-  fixed         use the day-0 decoder as is
-  re-centered   update only the average firing rates (no movement data needed)
-  recalibrated  retrain using the first 2 minutes of the new day
-                (Kalman: refit H and Q; Wiener: refit; LSTM: fine-tune)
-The first 2 minutes of each later day are used for calibration and never scored.
-Settings come from run_experiments.py. The LSTM is trained with 3 seeds and averaged.
+"""Kalman, Wiener and LSTM across days: fixed, re-centered, recalibrated.
 
 Usage:  python cross_day_models.py data/indy_*.mat [--seeds 0 1 2] [--out results_crossday]
 """
@@ -56,10 +48,10 @@ def main():
     sessions, D, _, idx = load_sessions(a.sessions)
     C = {p: D[p].counts[:, ix] for p, ix in idx.items()}
 
-    # ---- Day 0: train all three decoders on the first 70% ----
+    # Day 0
     p0 = sessions[0]
     tr, va, te = chronological_split(len(C[p0]))
-    keep = C[p0][tr].mean(0) / BIN >= 0.5  # keep electrodes firing at least 0.5 Hz
+    keep = C[p0][tr].mean(0) / BIN >= 0.5  # active electrodes
     C = {p: c[:, keep] for p, c in C.items()}
     Yk, Xk = kalman_inputs(C[p0], make_state(D[p0].pos, D[p0].vel))
     trk, _, tek = chronological_split(len(Yk))
@@ -74,7 +66,7 @@ def main():
              **{f"{m}_{c}": v for m, v in (("kalman", k0), ("wiener", w0)) for c in CONDS},
              **{f"lstm_{c}": float(np.mean(l0)) for c in CONDS}, **{f"lstm_{c}_sd": float(np.std(l0)) for c in CONDS}}]
 
-    # ---- Later days: score everything after the 2-minute calibration block ----
+    # Later days
     n_cal = int(a.recal_min * 60 / BIN)
     for p in sessions[1:]:
         row = {"session": os.path.basename(p), "days_after_training": (session_date(p) - session_date(p0)).days}
