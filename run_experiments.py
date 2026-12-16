@@ -212,7 +212,6 @@ def main():
     figures.make_all(args.out, b=b, te=te, preds=preds, lag_grid=lag_grid, lag_r2=lag_r2, sel=sel, log=log,
                      test=test, acf_v=acf_v, pacf_v=pacf_v, lags_xc=lags_xc, xc=xc, rates=rates, tune_r2=tune_r2,
                      pd_angle=pd_angle, z=z, lb_p=lb_p, err=err)
-    figures.write_summary(args.out, R)
     print("wrote", args.out)
 
 

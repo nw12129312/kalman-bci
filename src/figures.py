@@ -1,4 +1,4 @@
-"""Figures 1-6 and summary."""
+"""Figures 1-6."""
 import os
 
 import matplotlib
@@ -180,41 +180,3 @@ def make_all(out, b, te, preds, lag_grid, lag_r2, sel, log, test, acf_v, pacf_v,
     ax.legend(handles=[Patch(color=COLORS["kalman"], label="selected"), Patch(color=COLORS["kalman_untuned"], label="not selected")],
               loc="upper left", bbox_to_anchor=(1.01, 1.0), fontsize=8)
     _save(fig, out, "fig6_validation_ablations.png")
-
-
-def write_summary(out, R):
-    d, s, t = R["data"], R["selected"], R["test"]
-    L = []
-    L.append(f"# Results: {R['session']}\n")
-    L.append("## Data\n")
-    L.append(f"- {d['duration_s']/60:.1f} min of reaching, {d['n_reaches_target_changes']} target changes, "
-             f"{d['n_bins']} bins of {int(R['bin_size_s']*1000)} ms")
-    L.append(f"- {d['n_active_channels']} of {d['n_M1_channels']} M1 channels kept (≥ 0.5 Hz in training data); "
-             f"{d['missing_kinematic_bins_interpolated']} kinematic bins needed interpolation")
-    L.append(f"- Chronological split: {d['split_bins']['train']} train / {d['split_bins']['val']} validation / "
-             f"{d['split_bins']['test']} test bins\n")
-    L.append("## Settings chosen on the validation set\n")
-    L.append(f"- Transform: {s['transform']} · lag: {s['lag_ms']} ms · smoothing: {s['smooth_label']} · "
-             f"noise model: {'diagonal' if s['diag_Q'] else 'full'} Q · PCA: {s['pca_k'] or 'none'}")
-    if "wiener_selected" in R:
-        w = R["wiener_selected"]
-        L.append(f"- Wiener filter: {w['n_hist_bins']} bins of history, ridge {w['ridge']}")
-    if "lstm_selected" in R:
-        l_ = R["lstm_selected"]
-        L.append(f"- LSTM: {l_['hidden']} hidden units, {l_['seq_len_bins']} bins of history, {l_['epochs']} epochs")
-    L.append("\n## Test-set results (velocity)\n")
-    L.append("| Model | R² (mean) | R² x | R² y | CC (mean) | RMSE x (mm/s) | RMSE y (mm/s) | ms / bin |")
-    L.append("|---|---|---|---|---|---|---|---|")
-    for k, v in t.items():
-        L.append(f"| {k} | {v['R2_mean']:.3f} | {v['R2_x']:.3f} | {v['R2_y']:.3f} | {v['CC_mean']:.3f} | "
-                 f"{v['RMSE_x']:.1f} | {v['RMSE_y']:.1f} | {v['ms_per_bin']:.3f} |")
-    p = R["test_position_metrics_kalman_tuned"]
-    L.append(f"\nTuned Kalman position decoding: R² = {p['R2_mean']:.3f}, CC = {p['CC_mean']:.3f}\n")
-    L.append("## Diagnostics (tuned Kalman, test set)\n")
-    for k, v in R["diagnostics"].items():
-        L.append(f"- {k}: {v:.3f}" if isinstance(v, float) else f"- {k}: {v}")
-    L.append("\n## Descriptive\n")
-    for k, v in R["descriptive"].items():
-        L.append(f"- {k}: {np.round(v, 3) if not isinstance(v, list) else [round(x, 2) for x in v]}")
-    with open(os.path.join(out, "summary.md"), "w") as f:
-        f.write("\n".join(L) + "\n")

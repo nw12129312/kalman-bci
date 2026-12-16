@@ -43,7 +43,7 @@ Run time is a few minutes per script on a laptop CPU.
 | `src/data.py` | Loading, binning, smoothing |
 | `src/kalman.py` | Kalman filter |
 | `src/baselines.py` | Wiener filter, LSTM, metrics |
-| `src/figures.py` | Figures 1–6 and `summary.md` |
+| `src/figures.py` | Figures 1–6 |
 | `tests/test_kalman.py` | Checks the Kalman filter on simulated data |
 
 ## References
