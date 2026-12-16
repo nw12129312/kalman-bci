@@ -1,32 +1,19 @@
 #!/usr/bin/env python3
-"""Across-day stability of the Kalman decoder (proposal question 3).
+"""Across-day stability of the Kalman decoder.
 
-Train once on the first (earliest) session, then decode every later session
-three ways, all scored on the same bins:
+Train once on the first 70% of the earliest session, then decode every later
+session three ways, all scored on the same bins (after the calibration window):
+  fixed        the day-0 decoder, unchanged
+  re-centered  each channel's baseline (intercept column of H) shifted by its change
+               in mean rate over the first --recal-min minutes (spikes only)
+  recalibrated keep the movement model A, W; refit H, Q on the first --recal-min
+               minutes of spikes + kinematics
+Day 0 is scored on its own last 20%. Units are summed per electrode (sorted units are
+not matched across days); only M1 electrodes present in every session and firing
+>= 0.5 Hz in the day-0 training data are used.
 
-  * fixed        - the day-0 decoder, unchanged
-  * re-centered  - day-0 decoder, but each channel's baseline (the intercept
-                   column of H) is shifted by how much its mean firing rate
-                   changed. Uses only the first `--recal-min` minutes of
-                   spikes, no kinematics (unsupervised).
-  * recalibrated - keep A and W (movement model) but refit H and Q (neural
-                   model) on the first `--recal-min` minutes of the new day,
-                   with kinematics (supervised, like a short calibration block)
-
-The calibration window (the longest one in --sweep) is excluded from scoring
-for every method. Day 0 is scored on its own last 20% (the same test split as
-run_experiments.py).
-
-Channels: all units on an electrode are summed (multi-unit threshold
-crossings), because sorted units are not matched across days but electrodes
-are. Only M1 electrodes present in every session are used, and of those only
-the ones firing >= 0.5 Hz in the day-0 training data.
-
-Usage:
-    python cross_day.py data/indy_20160407_02.mat data/indy_*.mat [--out results_crossday]
+Usage:  python cross_day.py data/indy_*.mat [--recal-min 2] [--sweep 0.5 1 2] [--out results_crossday]
 """
-from __future__ import annotations
-
 import argparse
 import json
 import os
@@ -45,16 +32,8 @@ BIN, LAG, ALPHA = 0.05, 1, 0.7  # settings selected on day 0's validation set
 
 
 def session_date(path):
-    m = re.search(r"(\d{8})", os.path.basename(path))
-    return date(int(m[1][:4]), int(m[1][4:6]), int(m[1][6:]))
-
-
-def prep(path):
-    """Binned, smoothed counts (T, N), aligned states (T, 5), channel names, minutes."""
-    b = bin_session(load_session(path), BIN, units="all", arrays=("M1",))
-    Y = smooth_causal(b.counts, "exp", alpha=ALPHA)
-    X = make_state(b.pos, b.vel)
-    return Y[:-LAG], X[LAG:], list(b.chan_names), len(b.counts) * BIN / 60
+    y, m, d = re.search(r"(\d{4})(\d{2})(\d{2})", os.path.basename(path)).groups()
+    return date(int(y), int(m), int(d))
 
 
 def recentered(kf, mean_old, mean_new):
@@ -66,10 +45,27 @@ def recentered(kf, mean_old, mean_new):
 
 
 def recalibrated(kf, Xc, Yc):
-    """Refit H, Q on calibration data; keep the day-0 movement model."""
+    """Refit H, Q on calibration data; keep the day-0 movement model A, W."""
     rc = KalmanDecoder().fit(Xc, Yc)
     rc.A, rc.W = kf.A, kf.W
     return rc
+
+
+def load_sessions(paths):
+    """Bin every session; return them sorted by date, the M1 electrodes shared by all,
+    and each session's column indices of those electrodes."""
+    paths = sorted(paths, key=lambda p: (session_date(p), p))
+    D = {}
+    for p in paths:
+        print("loading", os.path.basename(p), flush=True)
+        D[p] = bin_session(load_session(p), BIN)
+    shared = [n for n in D[paths[0]].chan_names if all(n in D[p].chan_names for p in paths)]
+    return paths, D, shared, {p: [D[p].chan_names.index(n) for n in shared] for p in paths}
+
+
+def kalman_inputs(counts, X):
+    """Exp-smoothed raw counts paired with the state LAG bins later."""
+    return smooth_causal(counts, "exp", alpha=ALPHA)[:-LAG], X[LAG:]
 
 
 def main():
@@ -81,44 +77,32 @@ def main():
     ap.add_argument("--out", default="results_crossday")
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
-    sessions = sorted(a.sessions, key=lambda p: (session_date(p), p))
-
-    data = {}
-    for p in sessions:
-        print("loading", os.path.basename(p), flush=True)
-        data[p] = prep(p)
-
-    # Channels shared by every session, in day-0 order.
-    shared = [n for n in data[sessions[0]][2] if all(n in data[p][2] for p in sessions)]
+    sessions, D, shared, idx = load_sessions(a.sessions)
+    inputs = lambda p: kalman_inputs(D[p].counts, make_state(D[p].pos, D[p].vel))
     print(f"{len(shared)} M1 electrodes shared by all {len(sessions)} sessions")
 
-    def cols(p):
-        Y, X, names, mins = data[p]
-        return Y[:, [names.index(n) for n in shared]], X, mins
-
     # ---- day 0: train on first 70%, score on last 20% ----
-    Y0, X0, mins0 = cols(sessions[0])
+    p0 = sessions[0]
+    Y0, X0 = inputs(p0)
+    Y0 = Y0[:, idx[p0]]
     tr, _, te = chronological_split(len(Y0))
-    keep = Y0[tr].mean(0) / BIN >= 0.5
-    chans = [n for n, k in zip(shared, keep) if k]
+    keep = Y0[tr].mean(0) / BIN >= 0.5  # electrodes active on day 0
     kf = KalmanDecoder().fit(X0[tr], Y0[tr][:, keep])
     mean0 = Y0[tr][:, keep].mean(0)
     m0 = metrics(X0[te, 2:4], kf.decode(Y0[te][:, keep])[:, 2:4])["R2_mean"]
-    d0 = session_date(sessions[0])
-    rows = [{"session": os.path.basename(sessions[0]), "days_after_training": 0, "minutes": round(mins0, 1),
+    minutes = lambda p: round(len(D[p].counts) * BIN / 60, 1)
+    rows = [{"session": os.path.basename(p0), "days_after_training": 0, "minutes": minutes(p0),
              "R2_fixed": m0, "R2_recentered": m0, "R2_recalibrated": m0, "note": "day-0 held-out test split"}]
-    print(rows[-1])
 
+    # ---- later sessions ----
+    n_cal = int(a.recal_min * 60 / BIN)
+    ev = slice(int(max([a.recal_min] + a.sweep) * 60 / BIN), None)  # same scored bins for every method
     for p in sessions[1:]:
-        Y, X, mins = cols(p)
-        Y = Y[:, keep]
-        n_cal = int(a.recal_min * 60 / BIN)
-        n_max = int(max([a.recal_min] + a.sweep) * 60 / BIN)
-        ev = slice(n_max, None)   # same scored bins for every method and calibration length
+        Y, X = inputs(p)
+        Y = Y[:, idx[p]][:, keep]
         score = lambda dec: metrics(X[ev, 2:4], dec.decode(Y[ev])[:, 2:4])["R2_mean"]
-        row = {"session": os.path.basename(p), "days_after_training": (session_date(p) - d0).days,
-               "minutes": round(mins, 1),
-               "R2_fixed": score(kf),
+        row = {"session": os.path.basename(p), "days_after_training": (session_date(p) - session_date(p0)).days,
+               "minutes": minutes(p), "R2_fixed": score(kf),
                "R2_recentered": score(recentered(kf, mean0, Y[:n_cal].mean(0))),
                "R2_recalibrated": score(recalibrated(kf, X[:n_cal], Y[:n_cal])),
                "mean_abs_rate_change_hz": float(np.abs(Y[:n_cal].mean(0) - mean0).mean() / BIN)}
@@ -128,7 +112,8 @@ def main():
         rows.append(row)
         print(row, flush=True)
 
-    out = {"trained_on": os.path.basename(sessions[0]), "recal_minutes": a.recal_min,
+    chans = [n for n, k in zip(shared, keep) if k]
+    out = {"trained_on": os.path.basename(p0), "recal_minutes": a.recal_min,
            "n_shared_m1_electrodes": len(shared), "n_channels_used": len(chans), "channels_used": chans,
            "settings": {"bin_s": BIN, "lag_bins": LAG, "exp_smoothing_alpha": ALPHA, "units": "all (multi-unit)"},
            "rows": rows}
@@ -157,15 +142,15 @@ def plot(out, path):
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
-    import figures
+    from figures import COLORS
 
     rows = out["rows"]
     dx = [r["days_after_training"] for r in rows]
     fig, ax = plt.subplots(figsize=(5.6, 3.4))
     ax.axhline(0, color="0.6", lw=0.8)
-    series = [("R2_fixed", "day-0 decoder, fixed", figures.C["kalman_untuned"], "o"),
-              ("R2_recentered", "re-centered baselines (spikes only)", figures.C["wiener"], "s"),
-              ("R2_recalibrated", f"recalibrated H, Q ({out['recal_minutes']:g} min)", figures.C["kalman"], "D")]
+    series = [("R2_fixed", "day-0 decoder, fixed", COLORS["kalman_untuned"], "o"),
+              ("R2_recentered", "re-centered baselines (spikes only)", COLORS["wiener"], "s"),
+              ("R2_recalibrated", f"recalibrated H, Q ({out['recal_minutes']:g} min)", COLORS["kalman"], "D")]
     for key, lab, col, mk in series:
         ax.plot(dx, [max(r[key], -1.0) for r in rows], marker=mk, color=col, label=lab, lw=1.6, ms=5)
     lo = min(max(r[k], -1.0) for r in rows for k, *_ in series)
@@ -175,6 +160,7 @@ def plot(out, path):
     ax.set_title("Kalman decoder across days (monkey Indy)")
     ax.legend(fontsize=8, loc="upper right")
     fig.savefig(path, dpi=200, bbox_inches="tight")
+    plt.close(fig)
 
 
 if __name__ == "__main__":

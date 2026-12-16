@@ -1,6 +1,4 @@
-"""Figures and markdown summary for run_experiments.py."""
-from __future__ import annotations
-
+"""Figures 1-6 and summary.md for run_experiments.py."""
 import os
 
 import matplotlib
@@ -8,20 +6,23 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
+from matplotlib.patches import Patch
+from scipy import stats
+from statsmodels.tsa.stattools import acf
 
 # One fixed colour per entity across every figure.
 INK, INK2, GRID = "#1f1f1e", "#6b6a64", "#e4e3de"
 TRUTH = "#3d3d3a"
-C = {
+COLORS = {
     "kalman": "#2a78d6", "kalman_untuned": "#86b6ef", "kalman_ss": "#1c5cab",
     "wiener": "#1baf7a", "lstm": "#eb6834",
 }
 MODEL_COLOR = {
-    "Kalman (untuned: raw counts, no lag)": C["kalman_untuned"],
-    "Kalman (tuned)": C["kalman"],
-    "Kalman (tuned, steady-state gain)": C["kalman_ss"],
-    "Wiener filter": C["wiener"],
-    "LSTM": C["lstm"],
+    "Kalman (untuned: raw counts, no lag)": COLORS["kalman_untuned"],
+    "Kalman (tuned)": COLORS["kalman"],
+    "Kalman (tuned, steady-state gain)": COLORS["kalman_ss"],
+    "Wiener filter": COLORS["wiener"],
+    "LSTM": COLORS["lstm"],
 }
 
 plt.rcParams.update({
@@ -48,10 +49,10 @@ def make_all(out, b, te, preds, lag_grid, lag_r2, sel, log, test, acf_v, pacf_v,
     w0 = int(60 / b.bin_size)
     w = slice(w0, w0 + int(20 / b.bin_size))
     fig, axes = plt.subplots(2, 1, figsize=(7.2, 4.2), sharex=True)
-    series = [("True", truth, TRUTH, 2.0), ("Kalman (tuned)", preds["kalman"], C["kalman"], 1.3),
-              ("Wiener filter", preds["wiener"], C["wiener"], 1.1)]
+    series = [("True", truth, TRUTH, 2.0), ("Kalman (tuned)", preds["kalman"], COLORS["kalman"], 1.3),
+              ("Wiener filter", preds["wiener"], COLORS["wiener"], 1.1)]
     if "lstm" in preds:
-        series.append(("LSTM", preds["lstm"], C["lstm"], 1.1))
+        series.append(("LSTM", preds["lstm"], COLORS["lstm"], 1.1))
     for d, ax in enumerate(axes):
         for name, y, col, lw in series:
             ax.plot(t[w], y[w, d], color=col, lw=lw, label=name)
@@ -64,7 +65,7 @@ def make_all(out, b, te, preds, lag_grid, lag_r2, sel, log, test, acf_v, pacf_v,
     # ---- Fig 2: lag sweep ----
     fig, ax = plt.subplots(figsize=(4.6, 3))
     ms = np.array(lag_grid) * 50
-    ax.plot(ms, lag_r2, color=C["kalman"], marker="o", ms=5)
+    ax.plot(ms, lag_r2, color=COLORS["kalman"], marker="o", ms=5)
     i = lag_grid.index(sel["lag"])
     ax.annotate(f"selected: {ms[i]} ms (R² = {lag_r2[i]:.3f})", (ms[i], lag_r2[i]),
                 xytext=(ms[i] + 120, lag_r2[i] + 0.02), fontsize=8, color=INK,
@@ -101,19 +102,16 @@ def make_all(out, b, te, preds, lag_grid, lag_r2, sel, log, test, acf_v, pacf_v,
     _save(fig, out, "fig3_model_comparison.png")
 
     # ---- Fig 4: diagnostics ----
-    from scipy import stats
-    from statsmodels.tsa.stattools import acf
-
     fig, axes = plt.subplots(1, 3, figsize=(9.2, 2.8))
     ac = acf(err[:, 0], nlags=30)
     ci = 1.96 / np.sqrt(len(err))
     axes[0].axhspan(-ci, ci, color=GRID, lw=0, zorder=0, label="95% band if white")
-    axes[0].bar(np.arange(1, 31), ac[1:], color=C["kalman"], width=0.6, zorder=2)
+    axes[0].bar(np.arange(1, 31), ac[1:], color=COLORS["kalman"], width=0.6, zorder=2)
     axes[0].legend(fontsize=7.5, loc="upper right")
     axes[0].set_xlabel("lag (50 ms bins)")
     axes[0].set_ylabel("autocorrelation")
     axes[0].set_title("ACF of vx decoding error")
-    axes[1].hist(lb_p, bins=np.linspace(0, 1, 21), color=C["kalman"], edgecolor="white", linewidth=1)
+    axes[1].hist(lb_p, bins=np.linspace(0, 1, 21), color=COLORS["kalman"], edgecolor="white", linewidth=1)
     axes[1].axvline(0.05, color=INK2, ls="--", lw=1)
     axes[1].set_xlabel("Ljung–Box p-value (lag 10)")
     axes[1].set_ylabel("channels")
@@ -123,7 +121,7 @@ def make_all(out, b, te, preds, lag_grid, lag_r2, sel, log, test, acf_v, pacf_v,
     rng = np.random.default_rng(0)
     zz = rng.choice(z.ravel(), size=min(4000, z.size), replace=False)
     (osm, osr), _ = stats.probplot(zz, dist="norm")
-    axes[2].plot(osm, osr, ".", ms=2, color=C["kalman"], alpha=0.5)
+    axes[2].plot(osm, osr, ".", ms=2, color=COLORS["kalman"], alpha=0.5)
     lim = [osm.min(), osm.max()]
     axes[2].plot(lim, lim, color=INK2, lw=1, label="normal")
     axes[2].legend(fontsize=7.5, loc="upper left")
@@ -141,16 +139,16 @@ def make_all(out, b, te, preds, lag_grid, lag_r2, sel, log, test, acf_v, pacf_v,
     axes[0].legend()
     axes[0].set_xlabel("lag (ms)")
     axes[0].set_title("Velocity ACF")
-    axes[1].plot(lags_xc * 50, xc, color=C["kalman"], marker="o", ms=4)
+    axes[1].plot(lags_xc * 50, xc, color=COLORS["kalman"], marker="o", ms=4)
     axes[1].axvline(0, color=INK2, lw=0.8)
     axes[1].set_xlabel("lag k (ms); k > 0: neural leads")
     axes[1].set_ylabel("mean |corr|")
     axes[1].set_title("Firing vs. speed cross-corr.")
-    axes[2].hist(tune_r2, bins=20, color=C["kalman"], edgecolor="white", linewidth=1)
+    axes[2].hist(tune_r2, bins=20, color=COLORS["kalman"], edgecolor="white", linewidth=1)
     axes[2].set_xlabel("R² of rate ~ velocity")
     axes[2].set_ylabel("channels")
     axes[2].set_title("Linear velocity tuning")
-    axes[3].hist(pd_angle, bins=np.linspace(-180, 180, 13), color=C["kalman"], edgecolor="white", linewidth=1)
+    axes[3].hist(pd_angle, bins=np.linspace(-180, 180, 13), color=COLORS["kalman"], edgecolor="white", linewidth=1)
     axes[3].set_xlabel("preferred direction (deg)")
     axes[3].set_title("Preferred directions")
     fig.tight_layout()
@@ -165,7 +163,7 @@ def make_all(out, b, te, preds, lag_grid, lag_r2, sel, log, test, acf_v, pacf_v,
     }
     labels = [f"{r['step']}: {r['setting']}" for r in steps]
     vals = [r["R2_mean"] for r in steps]
-    cols = [C["kalman"] if chosen.get(r["step"]) == r["setting"] else C["kalman_untuned"] for r in steps]
+    cols = [COLORS["kalman"] if chosen.get(r["step"]) == r["setting"] else COLORS["kalman_untuned"] for r in steps]
     fig, ax = plt.subplots(figsize=(5.6, 0.26 * len(steps) + 0.9))
     yy = np.arange(len(steps))[::-1]
     ax.barh(yy, np.clip(vals, 0, None), color=cols, height=0.65)
@@ -180,8 +178,7 @@ def make_all(out, b, te, preds, lag_grid, lag_r2, sel, log, test, acf_v, pacf_v,
     ax.set_xlabel("validation R² (velocity)")
     ax.set_title("Kalman settings compared on the validation set")
     ax.grid(axis="y", visible=False)
-    from matplotlib.patches import Patch
-    ax.legend(handles=[Patch(color=C["kalman"], label="selected"), Patch(color=C["kalman_untuned"], label="not selected")],
+    ax.legend(handles=[Patch(color=COLORS["kalman"], label="selected"), Patch(color=COLORS["kalman_untuned"], label="not selected")],
               loc="upper left", bbox_to_anchor=(1.01, 1.0), fontsize=8)
     _save(fig, out, "fig6_validation_ablations.png")
 
