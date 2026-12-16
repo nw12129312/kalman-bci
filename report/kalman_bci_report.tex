@@ -208,8 +208,8 @@ The single session comparison utilizes one session, with the main LSTM result us
 \section{Conclusion}
 A Kalman filter fit by least squares decoded reach velocity from 90 M1 channels with a test $R^2$ of 0.475, in under 0.1~ms per bin. The most crucial choice was modeling the noise shared across channels, with lag and smoothing mattering less. The filter's assumptions did not hold well, which helps explain the advantage of using an LSTM. All decoders were shown to degrade over weeks to months. Two minutes of new data recovered most of the lost accuracy for all decoders. For long term use, implementing a calibration step is more important than the choice of decoder.
 
-\section*{Code and Data Availability}
-Code, results and figures are available at \url{https://github.com/nw12129312/kalman-bci}. The data are openly available from Zenodo~\cite{odoherty2017}.
+\section*{Data Availability}
+The data are openly available from Zenodo~\cite{odoherty2017}. The code is submitted with this report.
 
 \begin{thebibliography}{10}
 \bibitem{kalman1960}
