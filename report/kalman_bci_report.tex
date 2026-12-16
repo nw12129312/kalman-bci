@@ -1,29 +1,26 @@
-\documentclass[conference]{IEEEtran}
-\usepackage{amsmath,amssymb}
-\usepackage{graphicx}
+\documentclass[sigconf,nonacm]{acmart}
+\settopmatter{printacmref=false}
+\renewcommand\footnotetextcopyrightpermission[1]{}
+\pagestyle{plain}
 \usepackage{booktabs}
-\usepackage{cite}
-\usepackage{url}
-\usepackage[hidelinks]{hyperref}
 \graphicspath{{figs/}}
 
 \begin{document}
 
-\title{Kalman Filter Decoding of Reach Velocity from\\ Motor Cortex Activity: Tuning, Diagnostics,\\ and Stability Across Days}
+\title{Kalman Filter Decoding of Reach Velocity from Motor Cortex Activity: Tuning, Diagnostics, and Stability Across Days}
 
-\author{\IEEEauthorblockN{Nikith Wawlagala}
-\IEEEauthorblockA{DSCC 275: Time Series Analysis, Fall 2026\\
-Instructor: Prof.\ Ajay Anand}}
-
-\maketitle
+\author{Nikith Wawlagala}
+\affiliation{%
+  \institution{DSCC 275: Time Series Analysis, Fall 2026. Instructor: Prof.\ Ajay Anand}
+  \country{}}
 
 \begin{abstract}
 I built a Kalman filter that estimates a monkey's 2D cursor velocity from neural activity recorded on a 96 electrode array in primary motor cortex (M1). The decoder follows Wu \emph{et al.}\ (2006): a linear state space model with state $[p_x, p_y, v_x, v_y, 1]^\top$, fit by least squares on 50~ms bins. On a 13.6 minute session split 70/10/20 in time order, the tuned filter reached a test velocity $R^2$ of 0.475. This is close to a Wiener filter (0.484) and well below an LSTM network (0.686). Checks on the filter's errors showed that its Gaussian, white noise assumptions do not hold, but it still runs in under 0.1~ms per bin. Across seven sessions spanning 299 days, a decoder trained on day 0 and left unchanged lost most of its accuracy ($R^2$ 0.06 to 0.13 after 6 to 10 months), and the LSTM drifted just as badly. Refitting part of the model on only 2~minutes of new data brought the Kalman filter back to $R^2$ 0.35 to 0.54, and fine tuning brought the LSTM back to 0.52 to 0.70.
 \end{abstract}
 
-\begin{IEEEkeywords}
-Kalman filter, brain computer interface, neural decoding, state space model, motor cortex, nonstationarity
-\end{IEEEkeywords}
+\keywords{Kalman filter, brain computer interface, neural decoding, state space model, motor cortex, nonstationarity}
+
+\maketitle
 
 \section{Introduction}
 Brain computer interfaces (BCIs) turn the firing of neurons in motor cortex into movement of a cursor or a robotic arm. This is an inherent time series problem. Every 50~ms we get a vector of spike counts, and using those we must estimate hand position and velocity from the already seen counts in real time.
@@ -40,7 +37,7 @@ Using a Kalman filter is a very classic approach~\cite{kalman1960,wu2006}. It co
 The data come from O'Doherty \emph{et al.}~\cite{odoherty2017}. Monkey ``Indy'' reached to targets on an $8\times 8$ grid, and its fingertip controlled a cursor. Each session file has the spike times on every electrode and the cursor position sampled at 250~Hz. The main analysis uses session \texttt{indy\_20160407\_02} (13.6~min, 562 reaches).
 
 \subsection{Binning and Features}
-Spikes were counted in 50~ms bins. All the spikes on an electrode were aggregated into one channel, because electrodes can be matched across days while individually sorted neurons cannot. Of the 96 M1 channels, 90 fired at least 0.5~Hz in the training data and were kept (median rate 14.2~Hz). Cursor position was averaged in each bin, and velocity was computed from the change in position. The data were split in time order into 11{,}448 training, 1{,}635 validation and 3{,}272 test bins. All tuning used only the validation set.
+Spikes were counted in 50~ms bins. All the spikes on an electrode were aggregated into one channel, because electrodes can be matched across days while individually sorted neurons cannot. Of the 96 M1 channels, 90 fired at least 0.5~Hz in the training data and were kept (median rate 14.2~Hz). Cursor position was averaged in each bin, and velocity was computed from the change in position. No kinematic samples were missing in this session; any empty bins would have been filled by linear interpolation in time. The data were split in time order into 11{,}448 training, 1{,}635 validation and 3{,}272 test bins. All tuning used only the validation set.
 
 \subsection{Descriptive Analysis}
 The Augmented Dickey Fuller tests show that velocity and position are stationary within a session ($p<0.001$). The correlation between firing and hand speed was highest when neural activity led movement by 150~ms, and single channels were only weakly related to velocity: regressing each channel on $(v_x,v_y)$ gave a median $R^2$ of 0.017 (maximum 0.18).
@@ -88,6 +85,9 @@ Six more sessions were used, recorded 4, 12, 78, 173, 244 and 299 days after the
 \item \emph{Recentered}: each channel's baseline is moved to its new average rate. This needs only spikes, not movement data. For the Kalman filter this updates the last column of $H$; for the Wiener filter and LSTM it updates the input averages.
 \item \emph{Recalibrated}: the 2 minute block, with movement data, is used to retrain. The Kalman filter refits $H$ and $Q$ and keeps the day 0 movement model ($A$, $W$). The Wiener filter is refit, and the LSTM is fine tuned from its day 0 weights. LSTM results are averaged over three random seeds.
 \end{itemize}
+
+\subsection{Software}
+All analysis was done in Python with NumPy~\cite{numpy}, SciPy~\cite{scipy}, statsmodels~\cite{statsmodels}, h5py~\cite{h5py}, PyTorch~\cite{pytorch} and Matplotlib~\cite{matplotlib}.
 
 \subsection{Metrics}
 The main metric is velocity $R^2 = 1 - \sum_t (v_t-\hat v_t)^2 / \sum_t (v_t-\bar v)^2$, averaged over $x$ and $y$. Correlation and RMSE are also reported.
@@ -202,8 +202,8 @@ The Kalman filter did about as well as a Wiener filter with 500~ms of history. T
 
 Across days, the results match reports that signals from implanted arrays change over time~\cite{chestek2011,perge2013}. Over a couple of days, the changes were shown to be mostly shifts in the baseline firing rates, which recentering is able to fix without the need for movement data. Over months, the link between firing and movement also changed, and additional retraining with movement data was needed. A short calibration block proved sufficient, which supports short routine recalibration, or what~\cite{jarosiewicz2015} refers to as self calibration, as opposed to retraining from scratch. The LSTM shows a tradeoff: the most flexible model was the least robust without updates but the most accurate after fine tuning. Its update shifted every weight, while the Kalman filter update only adjusted $H$ and $Q$, showing the comparison is not 100\% even.
 
-\subsection{Limitations}
-The single session comparison utilizes one session, with the main LSTM result using one seed. The cross day analysis has one recording for every date, so differences between nearby dates partly reflect normal session to session variation. Later sessions were shorter, which left 4.5 to 13.9 minutes of scored data per day. Finally, the analysis is offline; in real time use, the user adapts to the decoder, which could alter some results.
+\subsection{Limitations and Future Work}
+The single session comparison utilizes one session, with the main LSTM result using one seed. The cross day analysis has one recording for every date, so differences between nearby dates partly reflect normal session to session variation. Later sessions were shorter, which left 4.5 to 13.9 minutes of scored data per day. Finally, the analysis is offline; in real time use, the user adapts to the decoder, which could alter some results. Future work could test more sessions and the second monkey, replace the Gaussian observation model with a Poisson model that better fits spike counts, add nonlinear tuning through an unscented Kalman filter, and test automatic recalibration during closed loop use.
 
 \section{Conclusion}
 A Kalman filter fit by least squares decoded reach velocity from 90 M1 channels with a test $R^2$ of 0.475, in under 0.1~ms per bin. The most crucial choice was modeling the noise shared across channels, with lag and smoothing mattering less. The filter's assumptions did not hold well, which helps explain the advantage of using an LSTM. All decoders were shown to degrade over weeks to months. Two minutes of new data recovered most of the lost accuracy for all decoders. For long term use, implementing a calibration step is more important than the choice of decoder.
@@ -211,7 +211,7 @@ A Kalman filter fit by least squares decoded reach velocity from 90 M1 channels 
 \section*{Data Availability}
 The data are openly available from Zenodo~\cite{odoherty2017}. The code is submitted with this report.
 
-\begin{thebibliography}{10}
+\begin{thebibliography}{99}
 \bibitem{kalman1960}
 R.~E. Kalman, ``A new approach to linear filtering and prediction problems,'' \emph{J. Basic Eng.}, vol.~82, no.~1, pp.~35--45, 1960.
 
@@ -238,6 +238,24 @@ J.~A. Perge \emph{et al.}, ``Intra-day signal instabilities affect decoding perf
 
 \bibitem{jarosiewicz2015}
 B.~Jarosiewicz \emph{et al.}, ``Virtual typing by people with tetraplegia using a self-calibrating intracortical brain-computer interface,'' \emph{Sci. Transl. Med.}, vol.~7, no.~313, 313ra179, 2015.
+
+\bibitem{numpy}
+C.~R. Harris \emph{et al.}, ``Array programming with NumPy,'' \emph{Nature}, vol.~585, pp.~357--362, 2020.
+
+\bibitem{scipy}
+P.~Virtanen \emph{et al.}, ``SciPy 1.0: Fundamental algorithms for scientific computing in Python,'' \emph{Nature Methods}, vol.~17, pp.~261--272, 2020.
+
+\bibitem{statsmodels}
+S.~Seabold and J.~Perktold, ``statsmodels: Econometric and statistical modeling with Python,'' in \emph{Proc. 9th Python in Science Conf.}, 2010.
+
+\bibitem{h5py}
+A.~Collette, \emph{Python and HDF5}. O'Reilly, 2013.
+
+\bibitem{pytorch}
+A.~Paszke \emph{et al.}, ``PyTorch: An imperative style, high-performance deep learning library,'' in \emph{Advances in Neural Information Processing Systems 32}, 2019.
+
+\bibitem{matplotlib}
+J.~D. Hunter, ``Matplotlib: A 2D graphics environment,'' \emph{Computing in Science \& Engineering}, vol.~9, no.~3, pp.~90--95, 2007.
 \end{thebibliography}
 
 \end{document}
