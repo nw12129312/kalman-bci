@@ -10,7 +10,7 @@ from matplotlib.patches import Patch
 from scipy import stats
 from statsmodels.tsa.stattools import acf
 
-# One fixed colour per entity across every figure.
+# one color per model, used in every figure
 INK, INK2, GRID = "#1f1f1e", "#6b6a64", "#e4e3de"
 TRUTH = "#3d3d3a"
 COLORS = {
@@ -76,7 +76,7 @@ def make_all(out, b, te, preds, lag_grid, lag_r2, sel, log, test, acf_v, pacf_v,
     ax.set_title("Kalman filter: effect of neural lag")
     _save(fig, out, "fig2_lag_sweep.png")
 
-    # ---- Fig 3: model comparison on test (two panels, never a dual axis) ----
+    # ---- Fig 3: model comparison on test ----
     names = list(test.keys())
     r2 = [test[n]["R2_mean"] for n in names]
     msb = [test[n]["ms_per_bin"] for n in names]
@@ -170,7 +170,7 @@ def make_all(out, b, te, preds, lag_grid, lag_r2, sel, log, test, acf_v, pacf_v,
     for y_, v in zip(yy, vals):
         if v >= 0:
             ax.text(v + 0.006, y_, f"{v:.3f}", va="center", fontsize=7.5)
-        else:  # negative R²: worse than predicting the mean; keep it on the chart, labelled
+        else:  # label negative R² values
             ax.text(0.006, y_, f"{v:.3f}  (below zero: worse than predicting the mean)", va="center",
                     fontsize=7.5, color=INK)
     ax.set_yticks(yy, labels, fontsize=8)

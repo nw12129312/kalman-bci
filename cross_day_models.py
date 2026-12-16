@@ -1,16 +1,13 @@
 #!/usr/bin/env python3
-"""Across-day stability of all three decoders: Kalman, Wiener filter, LSTM.
+"""How well do the Kalman filter, Wiener filter and LSTM hold up on later days?
 
-Same design as cross_day.py (train on day 0, score every later session after the
-first --recal-min minutes), with three conditions per decoder:
-  fixed        day-0 decoder unchanged
-  re-centered  spikes only: Kalman shifts the baseline column of H; Wiener and LSTM
-               replace their input-normalization means with the new day's means
-  recalibrated --recal-min minutes of spikes + kinematics: Kalman refits H, Q (keeps
-               A, W); Wiener refits its weights; the LSTM fine-tunes the day-0 network
-Kalman uses exp-smoothed raw counts with a 1-bin lag; Wiener and LSTM use square-root
-counts. Hyperparameters are the day-0 validation choices from run_experiments.py
-(Wiener: 10 bins, ridge 1e4; LSTM: 128 units, 10 bins). LSTM R² is the mean (SD) over seeds.
+Each decoder is trained on day 0 and tested on every later session in three ways:
+  fixed         use the day-0 decoder as is
+  re-centered   update only the average firing rates (no movement data needed)
+  recalibrated  retrain using the first 2 minutes of the new day
+                (Kalman: refit H and Q; Wiener: refit; LSTM: fine-tune)
+The first 2 minutes of each later day are used for calibration and never scored.
+Settings come from run_experiments.py. The LSTM is trained with 3 seeds and averaged.
 
 Usage:  python cross_day_models.py data/indy_*.mat [--seeds 0 1 2] [--out results_crossday]
 """
@@ -59,10 +56,10 @@ def main():
     sessions, D, _, idx = load_sessions(a.sessions)
     C = {p: D[p].counts[:, ix] for p, ix in idx.items()}
 
-    # ---- day 0: train every decoder on the first 70% (LSTM early-stops on 70-80%) ----
+    # ---- Day 0: train all three decoders on the first 70% ----
     p0 = sessions[0]
     tr, va, te = chronological_split(len(C[p0]))
-    keep = C[p0][tr].mean(0) / BIN >= 0.5  # electrodes active on day 0
+    keep = C[p0][tr].mean(0) / BIN >= 0.5  # keep electrodes firing at least 0.5 Hz
     C = {p: c[:, keep] for p, c in C.items()}
     Yk, Xk = kalman_inputs(C[p0], make_state(D[p0].pos, D[p0].vel))
     trk, _, tek = chronological_split(len(Yk))
@@ -77,7 +74,7 @@ def main():
              **{f"{m}_{c}": v for m, v in (("kalman", k0), ("wiener", w0)) for c in CONDS},
              **{f"lstm_{c}": float(np.mean(l0)) for c in CONDS}, **{f"lstm_{c}_sd": float(np.std(l0)) for c in CONDS}}]
 
-    # ---- later sessions: score everything after the calibration block ----
+    # ---- Later days: score everything after the 2-minute calibration block ----
     n_cal = int(a.recal_min * 60 / BIN)
     for p in sessions[1:]:
         row = {"session": os.path.basename(p), "days_after_training": (session_date(p) - session_date(p0)).days}

@@ -1,7 +1,4 @@
-"""Comparison decoders (Wiener filter, LSTM; Glaser et al., 2020) and metrics.
-
-Decoders take the full neural series plus the indices to fit or predict, so all
-models are scored on the same bins and only use activity up to the current bin."""
+"""Comparison decoders (Wiener filter and LSTM, as in Glaser et al., 2020) and accuracy metrics."""
 import copy
 
 import numpy as np
@@ -13,7 +10,7 @@ except ImportError:
 
 
 def history_matrix(Y, n_hist):
-    "(T, N) -> (T, N*n_hist): bins t, t-1, ..., t-n_hist+1 (zeros before the start)."
+    """Stack each bin with the n_hist - 1 bins before it."""
     T, N = Y.shape
     out = np.zeros((T, N * n_hist))
     for k in range(n_hist):
@@ -22,7 +19,7 @@ def history_matrix(Y, n_hist):
 
 
 class WienerFilter:
-    "Ridge regression of velocity on the last n_hist bins of activity."
+    """Linear regression (with a ridge penalty) from recent activity to velocity."""
 
     def __init__(self, n_hist=5, ridge=1.0):
         self.n_hist, self.ridge = n_hist, ridge
@@ -42,7 +39,7 @@ class WienerFilter:
 
 
 class LSTMDecoder:
-    "Single-layer LSTM mapping the last seq_len bins of activity to velocity (needs PyTorch)."
+    """LSTM network that predicts velocity from the last seq_len bins (needs PyTorch)."""
 
     def __init__(self, seq_len=10, hidden=64, dropout=0.25, lr=2e-3, max_epochs=40, patience=5, batch_size=128, seed=0):
         self.seq_len, self.hidden, self.dropout, self.lr = seq_len, hidden, dropout, lr
@@ -50,10 +47,10 @@ class LSTMDecoder:
 
     def _windows(self, Y, idx):
         pad = np.vstack([np.zeros((self.seq_len - 1, Y.shape[1])), Y])
-        return pad[np.asarray(idx)[:, None] + np.arange(self.seq_len)[None, :]]  # last step = bin idx
+        return pad[np.asarray(idx)[:, None] + np.arange(self.seq_len)[None, :]]  # windows ending at each bin
 
     def _train(self, net, Xtr, ytr, Xva, yva, lr, max_epochs, best=np.inf):
-        "Adam + MSE with early stopping on the validation loss; returns the best weights."
+        """Train until validation loss stops improving; keep the best weights."""
         opt, lossf = torch.optim.Adam(net.parameters(), lr=lr), torch.nn.MSELoss()
         best_state, bad, epoch = copy.deepcopy(net.state_dict()), 0, 0
         for epoch in range(max_epochs):
@@ -102,7 +99,7 @@ class LSTMDecoder:
         return self
 
     def finetune(self, Y, V, cal, lr=1e-3, max_epochs=30, seed=0):
-        "Copy of this decoder fine-tuned on cal (last 25% for early stopping); input normalization kept."
+        """Copy of this decoder, retrained briefly on new-day data cal."""
         torch.manual_seed(seed)
         m = copy.copy(self)
         m.net = copy.deepcopy(self.net).eval()
@@ -120,7 +117,7 @@ class LSTMDecoder:
 
 
 def metrics(y, yhat):
-    "R², RMSE and correlation per velocity component, and their means."
+    """R², RMSE and correlation for x and y velocity, plus their averages."""
     r = 1 - ((y - yhat) ** 2).sum(0) / ((y - y.mean(0)) ** 2).sum(0)
     rmse = np.sqrt(((y - yhat) ** 2).mean(0))
     cc = [np.corrcoef(y[:, d], yhat[:, d])[0, 1] for d in range(y.shape[1])]

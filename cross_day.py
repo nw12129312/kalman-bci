@@ -1,16 +1,12 @@
 #!/usr/bin/env python3
-"""Across-day stability of the Kalman decoder.
+"""How well does the Kalman filter hold up on later days?
 
-Train once on the first 70% of the earliest session, then decode every later
-session three ways, all scored on the same bins (after the calibration window):
-  fixed        the day-0 decoder, unchanged
-  re-centered  each channel's baseline (intercept column of H) shifted by its change
-               in mean rate over the first --recal-min minutes (spikes only)
-  recalibrated keep the movement model A, W; refit H, Q on the first --recal-min
-               minutes of spikes + kinematics
-Day 0 is scored on its own last 20%. Units are summed per electrode (sorted units are
-not matched across days); only M1 electrodes present in every session and firing
->= 0.5 Hz in the day-0 training data are used.
+Train on day 0, then test on every later session in three ways:
+  fixed         use the day-0 decoder as is
+  re-centered   update only each channel's average firing rate (no movement data needed)
+  recalibrated  refit the neural model (H, Q) on the first 2 minutes of the new day
+The first 2 minutes of each later day are used for calibration and never scored.
+Only electrodes recorded in every session and active on day 0 are used.
 
 Usage:  python cross_day.py data/indy_*.mat [--recal-min 2] [--sweep 0.5 1 2] [--out results_crossday]
 """
@@ -28,7 +24,7 @@ from baselines import metrics  # noqa: E402
 from data import bin_session, chronological_split, load_session, smooth_causal  # noqa: E402
 from kalman import KalmanDecoder, make_state  # noqa: E402
 
-BIN, LAG, ALPHA = 0.05, 1, 0.7  # settings selected on day 0's validation set
+BIN, LAG, ALPHA = 0.05, 1, 0.7  # best settings from run_experiments.py
 
 
 def session_date(path):
@@ -37,7 +33,7 @@ def session_date(path):
 
 
 def recentered(kf, mean_old, mean_new):
-    """Copy of kf with each channel's baseline shifted by its change in mean rate."""
+    """Copy of the decoder with each channel's baseline moved to its new average rate."""
     rc = KalmanDecoder()
     rc.__dict__.update({k: v.copy() if isinstance(v, np.ndarray) else v for k, v in kf.__dict__.items()})
     rc.H[:, -1] += mean_new - mean_old
@@ -45,15 +41,14 @@ def recentered(kf, mean_old, mean_new):
 
 
 def recalibrated(kf, Xc, Yc):
-    """Refit H, Q on calibration data; keep the day-0 movement model A, W."""
+    """Refit H and Q on the new day's data, but keep the day-0 movement model (A, W)."""
     rc = KalmanDecoder().fit(Xc, Yc)
     rc.A, rc.W = kf.A, kf.W
     return rc
 
 
 def load_sessions(paths):
-    """Bin every session; return them sorted by date, the M1 electrodes shared by all,
-    and each session's column indices of those electrodes."""
+    """Load and bin every session (sorted by date) and find the electrodes they all share."""
     paths = sorted(paths, key=lambda p: (session_date(p), p))
     D = {}
     for p in paths:
@@ -64,7 +59,7 @@ def load_sessions(paths):
 
 
 def kalman_inputs(counts, X):
-    """Exp-smoothed raw counts paired with the state LAG bins later."""
+    """Smoothed spike counts, each paired with the movement one bin (50 ms) later."""
     return smooth_causal(counts, "exp", alpha=ALPHA)[:-LAG], X[LAG:]
 
 
@@ -81,12 +76,12 @@ def main():
     inputs = lambda p: kalman_inputs(D[p].counts, make_state(D[p].pos, D[p].vel))
     print(f"{len(shared)} M1 electrodes shared by all {len(sessions)} sessions")
 
-    # ---- day 0: train on first 70%, score on last 20% ----
+    # ---- Day 0: train on the first 70%, test on the last 20% ----
     p0 = sessions[0]
     Y0, X0 = inputs(p0)
     Y0 = Y0[:, idx[p0]]
     tr, _, te = chronological_split(len(Y0))
-    keep = Y0[tr].mean(0) / BIN >= 0.5  # electrodes active on day 0
+    keep = Y0[tr].mean(0) / BIN >= 0.5  # keep electrodes firing at least 0.5 Hz
     kf = KalmanDecoder().fit(X0[tr], Y0[tr][:, keep])
     mean0 = Y0[tr][:, keep].mean(0)
     m0 = metrics(X0[te, 2:4], kf.decode(Y0[te][:, keep])[:, 2:4])["R2_mean"]
@@ -94,9 +89,9 @@ def main():
     rows = [{"session": os.path.basename(p0), "days_after_training": 0, "minutes": minutes(p0),
              "R2_fixed": m0, "R2_recentered": m0, "R2_recalibrated": m0, "note": "day-0 held-out test split"}]
 
-    # ---- later sessions ----
+    # ---- Later days ----
     n_cal = int(a.recal_min * 60 / BIN)
-    ev = slice(int(max([a.recal_min] + a.sweep) * 60 / BIN), None)  # same scored bins for every method
+    ev = slice(int(max([a.recal_min] + a.sweep) * 60 / BIN), None)  # score the same bins for every method
     for p in sessions[1:]:
         Y, X = inputs(p)
         Y = Y[:, idx[p]][:, keep]
