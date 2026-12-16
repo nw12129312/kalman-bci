@@ -12,21 +12,21 @@
 \title{Kalman Filter Decoding of Reach Velocity from\\ Motor Cortex Activity: Tuning, Diagnostics,\\ and Stability Across Days}
 
 \author{\IEEEauthorblockN{Nikith Wawlagala}
-\IEEEauthorblockA{DSCC 275: Time-Series Analysis, Fall 2026\\
+\IEEEauthorblockA{DSCC 275: Time Series Analysis, Fall 2026\\
 Instructor: Prof.\ Ajay Anand}}
 
 \maketitle
 
 \begin{abstract}
-I built a Kalman filter that estimates a monkey's 2D cursor velocity from neural activity recorded on a 96-electrode array in primary motor cortex (M1). The decoder follows Wu \emph{et al.}\ (2006): a linear state-space model with state $[p_x, p_y, v_x, v_y, 1]^\top$, fit by least squares on 50~ms bins. On a 13.6-minute session split 70/10/20 in time order, the tuned filter reached a test velocity $R^2$ of 0.475. This is close to a Wiener filter (0.484) and well below an LSTM network (0.686). Checks on the filter's errors showed that its Gaussian, white-noise assumptions do not hold, but it still runs in under 0.1~ms per bin. Across seven sessions spanning 299 days, a decoder trained on day 0 and left unchanged lost most of its accuracy ($R^2$ 0.06 to 0.13 after 6 to 10 months), and the LSTM drifted just as badly. Refitting part of the model on only 2~minutes of new data brought the Kalman filter back to $R^2$ 0.35 to 0.54, and fine-tuning brought the LSTM back to 0.52 to 0.70.
+I built a Kalman filter that estimates a monkey's 2D cursor velocity from neural activity recorded on a 96 electrode array in primary motor cortex (M1). The decoder follows Wu \emph{et al.}\ (2006): a linear state space model with state $[p_x, p_y, v_x, v_y, 1]^\top$, fit by least squares on 50~ms bins. On a 13.6 minute session split 70/10/20 in time order, the tuned filter reached a test velocity $R^2$ of 0.475. This is close to a Wiener filter (0.484) and well below an LSTM network (0.686). Checks on the filter's errors showed that its Gaussian, white noise assumptions do not hold, but it still runs in under 0.1~ms per bin. Across seven sessions spanning 299 days, a decoder trained on day 0 and left unchanged lost most of its accuracy ($R^2$ 0.06 to 0.13 after 6 to 10 months), and the LSTM drifted just as badly. Refitting part of the model on only 2~minutes of new data brought the Kalman filter back to $R^2$ 0.35 to 0.54, and fine tuning brought the LSTM back to 0.52 to 0.70.
 \end{abstract}
 
 \begin{IEEEkeywords}
-Kalman filter, brain-computer interface, neural decoding, state-space model, motor cortex, nonstationarity
+Kalman filter, brain computer interface, neural decoding, state space model, motor cortex, nonstationarity
 \end{IEEEkeywords}
 
 \section{Introduction}
-Brain-computer interfaces (BCIs) turn the firing of neurons in motor cortex into movement of a cursor or a robotic arm. This is a time-series problem. Every 50~ms we get a vector of spike counts, and we must estimate the hand's position and velocity from the counts seen so far, in real time.
+Brain computer interfaces (BCIs) turn the firing of neurons in motor cortex into movement of a cursor or a robotic arm. This is a time series problem. Every 50~ms we get a vector of spike counts, and we must estimate the hand's position and velocity from the counts seen so far, in real time.
 
 The Kalman filter is a classic approach~\cite{kalman1960,wu2006}. It combines a model of how movement changes over time with a model of how firing rates depend on movement, and updates its estimate at every step. It is fast, easy to fit, and reports its own uncertainty. This report asks three questions:
 \begin{enumerate}
@@ -43,10 +43,10 @@ The data come from O'Doherty \emph{et al.}~\cite{odoherty2017}. Monkey ``Indy'' 
 Spikes were counted in 50~ms bins. All spikes on an electrode were added together into one channel, because electrodes can be matched across days while individual sorted neurons cannot. Of the 96 M1 channels, 90 fired at least 0.5~Hz in the training data and were kept (median rate 14.2~Hz). Cursor position was averaged in each bin, and velocity was computed from the change in position. The data were split in time order into 11{,}448 training, 1{,}635 validation and 3{,}272 test bins. All tuning used only the validation set.
 
 \subsection{Descriptive Analysis}
-Augmented Dickey-Fuller tests showed that velocity and position are stationary within a session ($p<0.001$). The correlation between firing and hand speed was highest when neural activity led movement by 150~ms. Single channels were only weakly related to velocity: regressing each channel on $(v_x,v_y)$ gave a median $R^2$ of 0.017 (maximum 0.18).
+Augmented Dickey Fuller tests showed that velocity and position are stationary within a session ($p<0.001$). The correlation between firing and hand speed was highest when neural activity led movement by 150~ms. Single channels were only weakly related to velocity: regressing each channel on $(v_x,v_y)$ gave a median $R^2$ of 0.017 (maximum 0.18).
 
 \section{Methods}
-\subsection{State-Space Model}
+\subsection{State Space Model}
 Following~\cite{wu2006}, the state is $\mathbf{x}_t = [p_x, p_y, v_x, v_y, 1]^\top$, and the observation $\mathbf{y}_t\in\mathbb{R}^{N}$ is the vector of binned counts:
 \begin{align}
 \mathbf{x}_t &= A\,\mathbf{x}_{t-1} + \mathbf{w}_t, & \mathbf{w}_t &\sim \mathcal{N}(0, W), \label{eq:state}\\
@@ -70,23 +70,23 @@ Each bin runs the usual predict and update steps:
 K_t &= P_t^- H^\top (H P_t^- H^\top + Q)^{-1},\nonumber\\
 \hat{\mathbf{x}}_t &= \hat{\mathbf{x}}_t^- + K_t(\mathbf{y}_t - H\hat{\mathbf{x}}_t^-), \quad P_t = (I - K_t H)P_t^-.\nonumber
 \end{align}
-Because the parameters are fixed, the gain $K_t$ settles to a constant. A faster ``steady-state'' version computes this constant gain once and reuses it.
+Because the parameters are fixed, the gain $K_t$ settles to a constant. A faster ``steady state'' version computes this constant gain once and reuses it.
 
 \subsection{Tuning on the Validation Set}
-Five settings were tuned one at a time, in this order: raw or square-root counts, neural lag (0 to 400~ms, pairing $\mathbf{y}_t$ with $\mathbf{x}_{t+\ell}$), smoothing of the inputs (moving average or exponential), full or diagonal $Q$, and reducing the inputs to 10 to 40 principal components.
+Five settings were tuned one at a time, in this order: raw or square root counts, neural lag (0 to 400~ms, pairing $\mathbf{y}_t$ with $\mathbf{x}_{t+\ell}$), smoothing of the inputs (moving average or exponential), full or diagonal $Q$, and reducing the inputs to 10 to 40 principal components.
 
 \subsection{Comparison Decoders}
-The Wiener filter is a ridge regression from the last 1 to 10 bins of square-root counts to velocity. The LSTM~\cite{hochreiter1997} (one layer, 64 or 128 units) reads the last 10 bins and was trained with Adam and early stopping, following~\cite{glaser2020}. History length, penalty and LSTM size were chosen on the validation set.
+The Wiener filter is a ridge regression from the last 1 to 10 bins of square root counts to velocity. The LSTM~\cite{hochreiter1997} (one layer, 64 or 128 units) reads the last 10 bins and was trained with Adam and early stopping, following~\cite{glaser2020}. History length, penalty and LSTM size were chosen on the validation set.
 
 \subsection{Diagnostics}
-If the model is right, its prediction errors (innovations) $\mathbf{e}_t = \mathbf{y}_t - H\hat{\mathbf{x}}_t^-$ should be uncorrelated over time and Gaussian, and the normalized innovation squared (NIS), $\mathbf{e}_t^\top S_t^{-1}\mathbf{e}_t$, should average $N$. I checked this with Ljung-Box tests~\cite{ljung1978} at lag 10, autocorrelation plots, Q-Q plots and the mean NIS.
+If the model is right, its prediction errors (innovations) $\mathbf{e}_t = \mathbf{y}_t - H\hat{\mathbf{x}}_t^-$ should be uncorrelated over time and Gaussian, and the normalized innovation squared (NIS), $\mathbf{e}_t^\top S_t^{-1}\mathbf{e}_t$, should average $N$. I checked this with Ljung Box tests~\cite{ljung1978} at lag 10, autocorrelation plots, Q Q plots and the mean NIS.
 
-\subsection{Cross-Day Protocol}
+\subsection{Cross Day Protocol}
 Six more sessions were used, recorded 4, 12, 78, 173, 244 and 299 days after the training day (6.5 to 15.9~min each). All 96 M1 electrodes were present in every session, so the same 90 channels were used throughout. Decoders were trained on the first 70\% of day~0. On each later day, the first 2~minutes were set aside for calibration, and every method was scored on the rest. Three conditions were compared:
 \begin{itemize}
-\item \emph{Fixed}: the day-0 decoder, unchanged.
-\item \emph{Re-centered}: each channel's baseline is moved to its new average rate. This needs only spikes, not movement data. For the Kalman filter this updates the last column of $H$; for the Wiener filter and LSTM it updates the input averages.
-\item \emph{Recalibrated}: the 2-minute block, with movement data, is used to retrain. The Kalman filter refits $H$ and $Q$ and keeps the day-0 movement model ($A$, $W$). The Wiener filter is refit, and the LSTM is fine-tuned from its day-0 weights. LSTM results are averaged over three random seeds.
+\item \emph{Fixed}: the day 0 decoder, unchanged.
+\item \emph{Recentered}: each channel's baseline is moved to its new average rate. This needs only spikes, not movement data. For the Kalman filter this updates the last column of $H$; for the Wiener filter and LSTM it updates the input averages.
+\item \emph{Recalibrated}: the 2 minute block, with movement data, is used to retrain. The Kalman filter refits $H$ and $Q$ and keeps the day 0 movement model ($A$, $W$). The Wiener filter is refit, and the LSTM is fine tuned from its day 0 weights. LSTM results are averaged over three random seeds.
 \end{itemize}
 
 \subsection{Metrics}
@@ -94,7 +94,7 @@ The main metric is velocity $R^2 = 1 - \sum_t (v_t-\hat v_t)^2 / \sum_t (v_t-\ba
 
 \section{Results}
 \subsection{Tuning}
-Table~\ref{tab:tuning} shows the validation results. Raw counts beat square-root counts (0.498 vs.\ 0.433). A 50~ms lag was best, and accuracy dropped sharply beyond 150~ms (Fig.~\ref{fig:lag}). Exponential smoothing ($\alpha=0.7$) helped only slightly. Ignoring correlations between channels (diagonal $Q$) failed badly: $R^2$ fell to $-0.71$, worse than always predicting the mean. PCA always lowered accuracy.
+Table~\ref{tab:tuning} shows the validation results. Raw counts beat square root counts (0.498 vs.\ 0.433). A 50~ms lag was best, and accuracy dropped sharply beyond 150~ms (Fig.~\ref{fig:lag}). Exponential smoothing ($\alpha=0.7$) helped only slightly. Ignoring correlations between channels (diagonal $Q$) failed badly: $R^2$ fell to $-0.71$, worse than always predicting the mean. PCA always lowered accuracy.
 
 \begin{table}[!t]
 \caption{Tuning the Kalman filter on the validation set (velocity $R^2$). Each step keeps the best choice from the steps above.}
@@ -122,11 +122,11 @@ Dimension & 10 / 20 / 40 PCs / all & 0.411 / 0.465 / 0.486 / \textbf{0.507} \\
 \label{fig:lag}
 \end{figure}
 
-\subsection{Test-Set Comparison}
-Table~\ref{tab:test} compares the decoders on the test set. Tuning raised the Kalman filter's $R^2$ only from 0.458 to 0.475. The Kalman and Wiener filters did about equally well, and the LSTM explained about 40\% more variance, matching~\cite{glaser2020}. The steady-state filter gave the same results as the full filter and was about 35 times faster. Every decoder was far faster than the 50~ms real-time limit. Position was decoded with $R^2=0.509$. Fig.~\ref{fig:traces} shows that all decoders follow the direction of each reach but fall short at the fastest peaks.
+\subsection{Test Set Comparison}
+Table~\ref{tab:test} compares the decoders on the test set. Tuning raised the Kalman filter's $R^2$ only from 0.458 to 0.475. The Kalman and Wiener filters did about equally well, and the LSTM explained about 40\% more variance, matching~\cite{glaser2020}. The steady state filter gave the same results as the full filter and was about 35 times faster. Every decoder was far faster than the 50~ms real time limit. Position was decoded with $R^2=0.509$. Fig.~\ref{fig:traces} shows that all decoders follow the direction of each reach but fall short at the fastest peaks.
 
 \begin{table}[!t]
-\caption{Test-set velocity decoding on \texttt{indy\_20160407\_02}.}
+\caption{Test set velocity decoding on \texttt{indy\_20160407\_02}.}
 \label{tab:test}
 \centering
 \begin{tabular}{lccc}
@@ -145,37 +145,37 @@ LSTM (128 units) & \textbf{0.686} & \textbf{0.830} & 0.167 \\
 \begin{figure}[!t]
 \centering
 \includegraphics[width=\columnwidth]{fig1_decoded_traces.png}
-\caption{True and decoded cursor velocity for 20~s of held-out test data.}
+\caption{True and decoded cursor velocity for 20~s of held out test data.}
 \label{fig:traces}
 \end{figure}
 
 \subsection{Model Diagnostics}
-The prediction errors were correlated over time (Fig.~\ref{fig:diag}). All 90 channels failed the Ljung-Box test, and the median lag-1 autocorrelation was 0.54. Without smoothing it was still 0.24, so smoothing is not the only cause. The errors were right-skewed (median skew 1.4, excess kurtosis 2.7), as expected for spike counts. The mean NIS was 101 against an expected 90, so the filter is only slightly overconfident. The velocity errors were strongly autocorrelated (lag-1 0.88): the filter makes slow, consistent errors, mostly falling short on fast movements, rather than random noise.
+The prediction errors were correlated over time (Fig.~\ref{fig:diag}). All 90 channels failed the Ljung Box test, and the median lag 1 autocorrelation was 0.54. Without smoothing it was still 0.24, so smoothing is not the only cause. The errors were right skewed (median skew 1.4, excess kurtosis 2.7), as expected for spike counts. The mean NIS was 101 against an expected 90, so the filter is only slightly overconfident. The velocity errors were strongly autocorrelated (lag 1 0.88): the filter makes slow, consistent errors, mostly falling short on fast movements, rather than random noise.
 
 \begin{figure*}[!t]
 \centering
 \includegraphics[width=0.85\textwidth]{fig4_diagnostics.png}
-\caption{Checks on the tuned Kalman filter (test set). Left: autocorrelation of the $v_x$ error. Center: Ljung-Box $p$-values for each channel's prediction errors. Right: Q-Q plot of the standardized prediction errors.}
+\caption{Checks on the tuned Kalman filter (test set). Left: autocorrelation of the $v_x$ error. Center: Ljung Box $p$ values for each channel's prediction errors. Right: Q Q plot of the standardized prediction errors.}
 \label{fig:diag}
 \end{figure*}
 
 \begin{figure*}[!t]
 \centering
 \includegraphics[width=0.85\textwidth]{fig8_cross_day_models.png}
-\caption{Velocity $R^2$ on later days for all three decoders. Left: day-0 decoders, unchanged. Right: after recalibrating on 2~min of new data. The LSTM band shows $\pm 1$ standard deviation over three seeds.}
+\caption{Velocity $R^2$ on later days for all three decoders. Left: day 0 decoders, unchanged. Right: after recalibrating on 2~min of new data. The LSTM band shows $\pm 1$ standard deviation over three seeds.}
 \label{fig:crossmodels}
 \end{figure*}
 
 \subsection{Stability Across Days}
-Table~\ref{tab:crossday} and Fig.~\ref{fig:crossday} show the Kalman filter across days. The fixed decoder lost about half its accuracy within days and was near zero after 6 to 10 months. Re-centering the baselines, with no movement data, fixed most of the day-4 drop ($0.24\rightarrow0.47$) but helped little after months. Refitting $H$ and $Q$ on 2~minutes brought $R^2$ back to 0.35 to 0.54 on every day. With only 1~minute, $R^2$ was 0.31 to 0.52, so most of the gain comes from the first minute.
+Table~\ref{tab:crossday} and Fig.~\ref{fig:crossday} show the Kalman filter across days. The fixed decoder lost about half its accuracy within days and was near zero after 6 to 10 months. Recentering the baselines, with no movement data, fixed most of the day 4 drop ($0.24\rightarrow0.47$) but helped little after months. Refitting $H$ and $Q$ on 2~minutes brought $R^2$ back to 0.35 to 0.54 on every day. With only 1~minute, $R^2$ was 0.31 to 0.52, so most of the gain comes from the first minute.
 
 \begin{table}[!t]
-\caption{Kalman filter velocity $R^2$ on later days. Day 0 is the held-out test split.}
+\caption{Kalman filter velocity $R^2$ on later days. Day 0 is the held out test split.}
 \label{tab:crossday}
 \centering
 \begin{tabular}{rccc}
 \toprule
-Days & Fixed & Re-centered & Recalibrated (2 min) \\
+Days & Fixed & Recentered & Recalibrated (2 min) \\
 \midrule
 0 & 0.475 & & \\
 4 & 0.244 & 0.467 & 0.544 \\
@@ -191,22 +191,22 @@ Days & Fixed & Re-centered & Recalibrated (2 min) \\
 \begin{figure}[!t]
 \centering
 \includegraphics[width=\columnwidth]{fig7_cross_day.png}
-\caption{Kalman filter velocity $R^2$ on later days for the fixed, re-centered and recalibrated decoders.}
+\caption{Kalman filter velocity $R^2$ on later days for the fixed, recentered and recalibrated decoders.}
 \label{fig:crossday}
 \end{figure}
 
-Fig.~\ref{fig:crossmodels} shows all three decoders. Without recalibration, the LSTM's day-0 lead was gone by day 78, and at 244 and 299 days its $R^2$ was 0.02, below both linear decoders. After fine-tuning on 2~minutes, though, it recovered to 0.52 to 0.70, compared with 0.35 to 0.54 for the Kalman filter and 0.37 to 0.43 for the Wiener filter. The three LSTM seeds gave similar results (standard deviation $\leq 0.02$, except 0.07 for the fixed decoder at day~4).
+Fig.~\ref{fig:crossmodels} shows all three decoders. Without recalibration, the LSTM's day 0 lead was gone by day 78, and at 244 and 299 days its $R^2$ was 0.02, below both linear decoders. After fine tuning on 2~minutes, though, it recovered to 0.52 to 0.70, compared with 0.35 to 0.54 for the Kalman filter and 0.37 to 0.43 for the Wiener filter. The three LSTM seeds gave similar results (standard deviation $\leq 0.02$, except 0.07 for the fixed decoder at day~4).
 
 \section{Discussion}
-The Kalman filter did about as well as a Wiener filter with 500~ms of history. This makes sense: the Kalman filter's assumption of smooth movement plays a similar role to the Wiener filter's history window. Both are linear, and both fall well short of the LSTM. The diagnostics suggest why. Spike counts are skewed and correlated over time, which a Gaussian, white-noise model does not capture, and a linear model cannot capture how strongly neurons fire during fast movements. The failure with a diagonal $Q$ shows that noise shared across channels carries real information, so it must be modeled, as Wu \emph{et al.}\ also found~\cite{wu2006}. One result differs from~\cite{wu2006}: raw counts worked better than square-root counts here.
+The Kalman filter did about as well as a Wiener filter with 500~ms of history. This makes sense: the Kalman filter's assumption of smooth movement plays a similar role to the Wiener filter's history window. Both are linear, and both fall well short of the LSTM. The diagnostics suggest why. Spike counts are skewed and correlated over time, which a Gaussian, white noise model does not capture, and a linear model cannot capture how strongly neurons fire during fast movements. The failure with a diagonal $Q$ shows that noise shared across channels carries real information, so it must be modeled, as Wu \emph{et al.}\ also found~\cite{wu2006}. One result differs from~\cite{wu2006}: raw counts worked better than square root counts here.
 
-Across days, the results match reports that signals from implanted arrays change over time~\cite{chestek2011,perge2013}. Over a few days, the changes were mostly shifts in baseline firing rates, which re-centering fixes without movement data. Over months, the link between firing and movement itself changed, and retraining with movement data was needed. A short calibration block was enough, which supports brief routine recalibration, or self-calibration as in~\cite{jarosiewicz2015}, instead of retraining from scratch. The LSTM shows a trade-off: the most flexible model was the least robust without updates, but the most accurate after fine-tuning. Its update changed every weight, while the Kalman update changed only $H$ and $Q$, so the comparison is not entirely even.
+Across days, the results match reports that signals from implanted arrays change over time~\cite{chestek2011,perge2013}. Over a few days, the changes were mostly shifts in baseline firing rates, which recentering fixes without movement data. Over months, the link between firing and movement itself changed, and retraining with movement data was needed. A short calibration block was enough, which supports brief routine recalibration, or self calibration as in~\cite{jarosiewicz2015}, instead of retraining from scratch. The LSTM shows a tradeoff: the most flexible model was the least robust without updates, but the most accurate after fine tuning. Its update changed every weight, while the Kalman update changed only $H$ and $Q$, so the comparison is not entirely even.
 
 \subsection{Limitations}
-The single-session comparison uses one session, and the main LSTM result uses one seed. The cross-day analysis has one recording per date, so differences between nearby days (e.g., day 4 vs.\ day 12) partly reflect normal session-to-session variation. Later sessions were shorter, leaving 4.5 to 13.9~min of scored data per day. Settings were chosen on day~0 and not re-tuned later. Finally, the analysis is offline; in real-time use the user adapts to the decoder, which could change these results.
+The single session comparison uses one session, and the main LSTM result uses one seed. The cross day analysis has one recording per date, so differences between nearby days (e.g., day 4 vs.\ day 12) partly reflect normal session to session variation. Later sessions were shorter, leaving 4.5 to 13.9~min of scored data per day. Settings were chosen on day~0 and not retuned later. Finally, the analysis is offline; in real time use the user adapts to the decoder, which could change these results.
 
 \section{Conclusion}
-A Kalman filter fit by least squares decoded reach velocity from 90 M1 channels with test $R^2=0.475$, in under 0.1~ms per bin. The most important choice was modeling the noise shared across channels; lag and smoothing mattered less. The filter's assumptions do not hold well, which helps explain the LSTM's advantage. All decoders got much worse over weeks to months, the LSTM as much as the others. Two minutes of new data recovered most of the lost accuracy for every decoder. For long-term use, a short calibration step matters more than the choice of decoder.
+A Kalman filter fit by least squares decoded reach velocity from 90 M1 channels with test $R^2=0.475$, in under 0.1~ms per bin. The most important choice was modeling the noise shared across channels; lag and smoothing mattered less. The filter's assumptions do not hold well, which helps explain the LSTM's advantage. All decoders got much worse over weeks to months, the LSTM as much as the others. Two minutes of new data recovered most of the lost accuracy for every decoder. For long term use, a short calibration step matters more than the choice of decoder.
 
 \section*{Code and Data Availability}
 Code, results and figures are available at \url{https://github.com/nw12129312/kalman-bci}. The data are openly available from Zenodo~\cite{odoherty2017}.
